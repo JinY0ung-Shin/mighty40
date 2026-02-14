@@ -1,4 +1,3 @@
-mighty
-======
+# mighty40
 
-Card game 'Mighty.' Forked from 'http://dev.upnl.org/projects/mighty40'
+레거시 코드와 리소스는 모두 `legacy/` 디렉터리로 이동했습니다.
