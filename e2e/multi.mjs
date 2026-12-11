@@ -47,7 +47,7 @@ for (let step = 0; step < STEPS && Date.now() - last < 60000; step++) {
       const t = document.body.innerText;
       if (btn(/^은퇴$/) && btn(/^확인$/)) { btn(/^확인$/).click(); return 'report'; }
       if (/공약을 정해/.test(t) && btn(/^포기/)) { btn(/^포기/).click(); return 'pass'; }
-      if (btn(/^(확인|예)$/) && !btn(/^채팅$/)) return null;
+      if (btn(/^(확인|예)$/)) return null;
       const c = document.querySelector('.card.mine.playable'); if (c) { c.click(); return 'card'; }
       return null;
     });

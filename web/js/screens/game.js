@@ -10,9 +10,8 @@ export default function mount(root, app) {
   const boardEl = h('div.board', { tabindex: -1 });
   const dsbEl = h('div.dsb-layer');
   const panelEl = h('div.panel-layer');
-  const logEl = h('div.chat-log.dsb', { role: 'log', 'aria-live': 'polite', hidden: true });
   const tools = h('div.board-tools');
-  boardEl.append(dsbEl, panelEl, logEl, tools);
+  boardEl.append(dsbEl, panelEl, tools);
 
   // ---- 정보바 ----
   const kImg = h('img', { alt: '', src: './assets/ui/nokiruda.png' });
@@ -22,8 +21,7 @@ export default function mount(root, app) {
   const friendEl = h('span.ib-friend');
   const textEl = h('span.ib-text', { role: 'status' });
   const timerEl = h('span.ib-timer');
-  const chatIn = h('input', { type: 'text', maxLength: 200, 'aria-label': '채팅 입력', placeholder: '채팅 (Enter 전송, Esc 닫기)' });
-  const infobar = h('div.infobar', h('div.ib-kiruda', kImg, kTxt), minEl, prog, friendEl, textEl, h('div.ib-chat', chatIn), timerEl);
+  const infobar = h('div.infobar', h('div.ib-kiruda', kImg, kTxt), minEl, prog, friendEl, textEl, timerEl);
   const ib = {
     set(p) {
       if ('kiruda' in p) { kImg.src = `./assets/ui/${KIRUDA_ICONS[p.kiruda] ?? 'nokiruda'}.png`; kTxt.textContent = ''; }
@@ -31,29 +29,13 @@ export default function mount(root, app) {
       if ('goalStr' in p && p.goalStr && app.options.get('useTerm')) minEl.textContent = p.goalStr;
       if ('friend' in p) friendEl.textContent = p.friend ? `프렌드: ${p.friend}` : '';
       if ('text' in p) textEl.textContent = p.text;
-      if ('progress' in p) { prog.firstChild.style.width = `${Math.round((p.progress ?? 0) * 100)}%`; prog.classList.remove('ind'); }
+      if ('progress' in p) { prog.firstChild.style.width = `${Math.round((p.progress ?? 0) * 100)}%`; prog.classList.remove('ind'); prog.classList.toggle('on', (p.progress ?? 0) > 0); }
       if ('thinking' in p) prog.classList.toggle('ind', !!p.thinking);
     },
     onTimer(left) { timerEl.textContent = left == null ? '' : `${left}초`; },
   };
 
-  // ---- 채팅 ----
-  const hist = []; let hi = 0;
-  const openChat = () => { infobar.classList.add('chatting'); chatIn.focus(); };
-  const closeChat = () => { infobar.classList.remove('chatting'); chatIn.blur(); };
-  chatIn.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Enter') { const t = chatIn.value.trim(); if (t) { net.chat(t); hist.push(t); if (hist.length > app.options.get('chatBufferSize')) hist.shift(); hi = hist.length; } chatIn.value = ''; closeChat(); }
-    else if (e.key === 'Escape') closeChat();
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) chatIn.value = hist[--hi]; }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); chatIn.value = hi < hist.length - 1 ? hist[++hi] : ''; hi = Math.min(hist.length, hi + 1); }
-  });
-  const log = ({ nick, text, sys }) => {
-    logEl.append(h('p', sys ? { class: 'sys' } : null, nick ? [h('b', `${nick}: `), text] : text));
-    while (logEl.children.length > 100) logEl.firstChild.remove();
-    logEl.scrollTop = logEl.scrollHeight;
-  };
-  const offChat = net.on('chat', (m) => { if (m.system || !m.from) log({ text: m.text, sys: true }); });
+  const log = () => {};   // 채팅 기능 제거: 시스템 메시지도 표시하지 않는다
 
   const offErr = net.on('error', (m) => { if (m.code === 'ACT_REJECTED') board.onReject(m.reason, m.kind); });
   // ---- 보드 ----
@@ -61,8 +43,7 @@ export default function mount(root, app) {
   // 점수판은 보일 때만 갱신된다 (toggleScoreboard 의 data 호출)
 
   const btn = (label, fn, title) => h('button.dsb-btn', { type: 'button', title, onclick: fn }, label);
-  const logBtn = btn('채팅 기록', () => { logEl.hidden = !logEl.hidden; });
-  tools.append(btn('채팅', openChat, '채팅 입력 (Enter)'), logBtn,
+  tools.append(
     btn('지난 트릭', () => board.showLastTrick(), '직전 트릭 보기'),
     btn('힌트', () => board.requestHint(), '추천 수 보기'));
 
@@ -76,8 +57,7 @@ export default function mount(root, app) {
 
   const onKey = (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === 'Enter') { if (board.inputs.active) board.onEnterKey(); else openChat(); }
-    else if (e.key === 't' || e.key === 'T') openChat();
+    if (e.key === 'Enter' && board.inputs.active) board.onEnterKey();
   };
   document.addEventListener('keydown', onKey);
 
@@ -85,7 +65,7 @@ export default function mount(root, app) {
   return {
     destroy() {
       app.detachGameSink(); document.removeEventListener('keydown', onKey);
-      offChat(); offErr(); board.destroy(); bar.destroy(); screen.remove();
+      offErr(); board.destroy(); bar.destroy(); screen.remove();
     },
   };
 }

@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const exe = process.env.HOME + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
+const b = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-gpu', '--disable-software-rasterizer'] });
+const p = await b.newPage({ viewport: { width: 1100, height: 760 } }); const cdp = await p.context().newCDPSession(p);
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+await p.goto('http://localhost:8099/', { waitUntil: 'networkidle' }); await p.waitForTimeout(1500);
+await p.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '나홀로 마이티').click()); await p.waitForTimeout(600);
+await p.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '시작').click()); await p.waitForTimeout(9000);
+const r = await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 560, width: 560, height: 200, scale: 1 } }); fs.writeFileSync('/tmp/claude-1000/s/816437420565/scratchpad/bl2.png', Buffer.from(r.data, 'base64'));
+console.log(await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.innerText.trim()).join('/')), errs);
+await b.close();
