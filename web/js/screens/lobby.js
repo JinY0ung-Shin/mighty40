@@ -87,11 +87,11 @@ export default function mount(root, app) {
   async function settingsDialog() {
     const s = st.settings ?? {};
     const name = h('input', { type: 'text', value: st.name, maxLength: 30 }), pw = h('input', { type: 'password', placeholder: s.hasPassword ? '(변경 시에만 입력)' : '(없음)', maxLength: 20 });
-    const to = h('input', { type: 'number', min: 0, max: 300, value: s.turnTimeout ?? 30 }), money = h('input', { type: 'number', min: 0, value: s.startMoney ?? 0 });
+    const to = h('input', { type: 'number', min: 0, max: 300, value: s.turnTimeout ?? 30 }), money = h('input', { type: 'number', min: 1, max: 1000, value: s.startMoney ?? 100 });
     const sp = h('input', { type: 'checkbox', checked: s.allowSpectators !== false });
     const hint = h('input', { type: 'checkbox', checked: !!s.allowHint });
     const d = openDialog({ title: '방 설정', width: 400, body: h('div.form', h('label.ctl', '방 이름 ', name), h('label.ctl', '비밀번호 ', pw), h('label.ctl', '입력 제한시간(초) ', to), h('label.ctl', '시작 점수 ', money), h('label.ctl', sp, ' 관전 허용'), h('label.ctl', hint, ' 힌트 허용')),
-      buttons: [{ label: '취소', value: false }, { label: '확인', primary: true, onClick: async (dd) => { const p = { name: name.value.trim() || st.name, turnTimeout: Number(to.value) || 0, startMoney: Number(money.value) || 0, allowSpectators: sp.checked, allowHint: hint.checked }; if (pw.value) p.password = pw.value; await req('room.settings', p); dd.close(true); return false; } }] });
+      buttons: [{ label: '취소', value: false }, { label: '확인', primary: true, onClick: async (dd) => { const p = { name: name.value.trim() || st.name, turnTimeout: Number(to.value) || 0, startMoney: Math.min(1000, Math.max(1, Math.round(Number(money.value)) || 100)), allowSpectators: sp.checked, allowHint: hint.checked }; if (pw.value) p.password = pw.value; await req('room.settings', p); dd.close(true); return false; } }] });
     return d.done;
   }
   async function leave() { net.send('room.leave', {}); app.lobbyChat = []; net.room = null; app.go('start'); }
