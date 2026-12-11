@@ -6,7 +6,7 @@ const TOKEN_KEY = 'mighty40.token';
 
 export class Net extends Emitter {
   /** @param {() => import('./transport/transport.js').Transport} factory */
-  constructor(factory, { storage = globalThis.localStorage } = {}) {
+  constructor(factory, { storage = globalThis.sessionStorage } = {}) {   // 탭마다 따로(새로고침은 유지): 탭끼리 세션을 빼앗지 않게
     super();
     this.factory = factory; this.storage = storage;
     this.transport = null;
@@ -22,12 +22,20 @@ export class Net extends Emitter {
   }
 
   get _tokenKey() { const t = this.transport; return `${TOKEN_KEY}:${t?.url ?? t?.kind ?? ''}`; }   // 서버(주소)별로 분리: 다른 서버로 토큰이 새지 않게
-  get token() { try { return this.storage?.getItem(this._tokenKey) || undefined; } catch { return undefined; } }
+  get token() {
+    if (this._mem?.key === this._tokenKey) return this._mem.token;      // 저장소가 막혀도 재접속은 되게 메모리에도 보관
+    try { return this.storage?.getItem(this._tokenKey) || undefined; } catch { return undefined; }
+  }
   _setStatus(s) { if (this.status !== s) { this.status = s; this.emit('status', s); } }
+
+  /** 이 서버에 저장된 세션 토큰이 있는가 (새로고침 후 자동 복귀용) */
+  hasSavedSession(transport) { try { return !!this.storage?.getItem(`${TOKEN_KEY}:${transport?.url ?? transport?.kind ?? ''}`); } catch { return false; } }
+  forgetSession() { this._mem = null; try { this.storage?.removeItem(this._tokenKey); this.storage?.removeItem(`${this._tokenKey}:nick`); } catch { /* */ } }
 
   /** 접속. 성공하면 welcome 메시지를 resolve. */
   connect(nick) {
     this._nick = nick; this._wantOpen = true; this._retry = 0;
+    this._forgetIfRenamed = true;
     return new Promise((resolve, reject) => {
       const off = () => { offW(); offE(); offC(); };
       const offW = this.on('welcome', (m) => { off(); resolve(m); });
@@ -45,6 +53,12 @@ export class Net extends Emitter {
     this._setStatus(this._retry ? 'reconnecting' : 'connecting');
     t.onopen = () => {
       this._setStatus('open');
+      // 저장된 세션이 다른 이름이면(이름을 바꿈) 그 세션으로 복귀하지 않고 새 이름으로 접속한다
+      if (this._forgetIfRenamed) {
+        this._forgetIfRenamed = false;
+        let saved = null; try { saved = this.storage?.getItem(`${this._tokenKey}:nick`); } catch { /* */ }
+        if (saved && this._nick && saved.toLowerCase() !== this._nick.toLowerCase()) this.forgetSession();
+      }
       t.send({ t: 'hello', nick: this._nick, token: this.token });
       clearInterval(this._pingTimer);
       this._pingTimer = setInterval(() => { try { t.send({ t: 'ping' }); } catch { /* */ } }, 25000);
@@ -52,6 +66,8 @@ export class Net extends Emitter {
     t.onmessage = (m) => this._dispatch(m);
     t.onclose = (info) => {
       if (this.transport !== t) return;
+      // 4000 = 같은 세션(토큰)으로 다른 창/탭이 접속함. 재접속하면 두 창이 서로를 끊으며 무한 반복하므로 멈춘다.
+      if (info?.code === 4000) info = { ...info, willRetry: false, reason: '다른 창(탭)에서 같은 이름으로 접속해서 이 창의 연결을 끊었습니다. 이 창에서 계속하려면 새로고침하세요.' };
       clearInterval(this._pingTimer);
       for (const p of this._pending.values()) p.reject(new Error('연결이 끊어졌습니다'));
       this._pending.clear();
@@ -78,8 +94,9 @@ export class Net extends Emitter {
     }
     switch (m.t) {
       case 'welcome':
-        this.me = { uid: m.uid, nick: m.nick };
-        if (m.token) try { this.storage?.setItem(this._tokenKey, m.token); } catch { /* */ }
+        this.me = { uid: m.uid, nick: m.nick, roomId: m.roomId ?? null };
+        if (m.token) this._mem = { key: this._tokenKey, token: m.token };
+        if (m.token) try { this.storage?.setItem(this._tokenKey, m.token); this.storage?.setItem(`${this._tokenKey}:nick`, m.nick); } catch { /* */ }
         this.rooms = m.rooms ?? []; this.presets = m.presets ?? []; this.serverInfo = { serverTime: m.serverTime, version: m.version };
         break;
       case 'rooms': this.rooms = m.rooms ?? []; break;
@@ -90,6 +107,12 @@ export class Net extends Emitter {
     }
     this.emit(m.t, m);
     this.emit('message', m);
+  }
+
+  /** 세션을 끝내고 연결을 끊는다 (이름을 바꿔 새로 접속할 때) */
+  async bye() {
+    try { if (this.status === 'open') await this.request('bye'); } catch { /* 이미 끊김 */ }
+    this.forgetSession(); this.disconnect(); this.me = null; this.room = null;
   }
 
   /** 응답을 기다리지 않는 전송 */

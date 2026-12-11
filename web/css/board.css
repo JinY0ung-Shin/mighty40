@@ -137,11 +137,6 @@ body[data-shade='dither'] .dsb { background-color: transparent; background-image
 .report .calc { color: var(--dsb-strong1); margin: .2em 0 .5em; }
 .report .foot { display: flex; gap: .6em; justify-content: center; margin-top: .6em; }
 .report .big { text-align: center; font-size: 2.4em; margin: .3em; }
-.chat-log { position: absolute; z-index: 60; left: 6px; bottom: 6px; width: min(300px, 40%); max-height: 28%; overflow: hidden; padding: .4em .6em; font-size: 12px; pointer-events: none; opacity: .9; }  /* 카드/버튼 조작을 가리지 않도록 클릭을 통과시킨다 */
-body .chat-log.dsb { background: rgba(0, 40, 0, .6); }
-.chat-log p { margin: 1px 0; word-break: break-all; }
-.chat-log .sys { color: var(--dsb-gray); }
-.chat-log b { color: var(--dsb-strong1); }
 
 @media (max-width: 640px) {
   .nameplate { font-size: 11px; padding: 0 4px; }

@@ -92,7 +92,7 @@ export class Gateway {
   }
   sendError(c, req, code, msg) { this.reply(c, req, { t: 'error', code, msg }); }
 
-  roomsList() { return [...this.rooms.values()].map((r) => r.summary()); }
+  roomsList() { return [...this.rooms.values()].filter((r) => !r.settings.solo).map((r) => r.summary()); }
   scheduleRoomsPush() {
     if (this.roomsPushTimer) return;
     this.roomsPushTimer = setTimeout(() => {
@@ -229,7 +229,7 @@ export class Gateway {
         schema: {
           name: { type: 'str', min: 1, max: 30 }, rule: { type: 'str', max: 200 },
           password: { type: 'str', max: 32, opt: true }, turnTimeout: I(0, 600, true),
-          allowSpectators: { type: 'bool', opt: true },
+          allowSpectators: { type: 'bool', opt: true }, solo: { type: 'bool', opt: true },
         },
         fn: async (c, m, u) => {
           if (u.roomId) throw new GwError('ALREADY_IN_ROOM', '이미 방에 있습니다');
@@ -240,7 +240,7 @@ export class Gateway {
           if (u.roomId) throw new GwError('ALREADY_IN_ROOM', '이미 방에 있습니다');
           const room = new Room(gw, gw.nextRoomId++, {
             name, ruleStr: m.rule, ruleObj, summary, hostUser: u, password: m.password,
-            turnTimeout: m.turnTimeout ?? 30, allowSpectators: m.allowSpectators ?? true,
+            turnTimeout: m.turnTimeout ?? 30, allowSpectators: m.solo ? false : (m.allowSpectators ?? true), solo: !!m.solo,
           });
           gw.rooms.set(room.id, room);
           gw.scheduleRoomsPush();
@@ -258,10 +258,18 @@ export class Gateway {
         },
       },
       'room.leave': { room: true, fn: (c, m, u, r) => { r.removeUser(u, 'leave'); } },
+      // 세션을 끝낸다 (이름을 바꿔 다시 접속할 때). 방에 있으면 나간 것으로 처리.
+      bye: { replies: true, fn: (c, m, u) => {
+        const room = u.roomId ? gw.rooms.get(u.roomId) : null;
+        gw.reply(c, m, { t: 'ok', of: 'bye' });
+        u.client = null; c.user = null;
+        if (room) room.removeUser(u, 'leave');
+        gw._dropUser(u);
+      } },
       'room.setRule': { schema: { rule: { type: 'str', max: 200 } }, room: true, fn: (c, m, u, r) => r.setRule(u, m.rule) },
       'room.seat': {
         room: true,
-        schema: { seat: I(0, 6), kind: { type: 'str', oneOf: ['empty', 'ai'] }, aiName: { type: 'str', max: 40, opt: true }, aiSetting: { type: 'str', max: 400, opt: true } },
+        schema: { seat: I(0, 6), kind: { type: 'str', oneOf: ['empty', 'ai'] }, name: { type: 'str', max: 40, opt: true }, aiName: { type: 'str', max: 40, opt: true }, aiSetting: { type: 'str', max: 400, opt: true } },
         fn: (c, m, u, r) => r.seatSet(u, m),
       },
       'room.sit': { room: true, schema: { seat: I(0, 6) }, fn: (c, m, u, r) => r.sit(u, m.seat) },
@@ -281,7 +289,7 @@ export class Gateway {
           r.updateSettings(u, s);
         },
       },
-      'room.start': { room: true, fn: (c, m, u, r) => r.start(u) },
+      'room.start': { room: true, schema: { fillAi: { type: 'bool', opt: true } }, fn: (c, m, u, r) => r.start(u, { fillAi: !!m.fillAi }) },
       'room.chat': { room: true, chat: true, schema: { text: { type: 'str', max: 1000 } }, fn: (c, m, u, r) => r.chat(u, gw._chatText(m.text)) },
       chat: { room: true, chat: true, schema: { text: { type: 'str', max: 1000 } }, fn: (c, m, u, r) => r.chat(u, gw._chatText(m.text)) },
       act: {
@@ -339,6 +347,7 @@ export class Gateway {
     this.reply(c, m, {
       t: 'welcome', uid: user.uid, nick: user.nick, token: user.token, serverTime: Date.now(),
       version: VERSION, hostVersion: this.hostVersion, rooms: this.roomsList(),
+      roomId: (user.roomId && this.rooms.has(user.roomId)) ? user.roomId : null,
       presets: this.presets.map((p) => ({ name: p.name, rule: p.rule, ruleObj: p.ruleObj })),
     });
     const room = user.roomId ? this.rooms.get(user.roomId) : null;

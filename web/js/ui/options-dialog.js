@@ -173,16 +173,9 @@ export function openOptionsDialog(app, page = 0) {
       h('button.btn', { type: 'button', onclick: () => app.toggleBoss() }, '미리 보기'));
   };
 
-  const commPage = () => {
-    const bs = h('input', { type: 'number', min: 1, max: 100, value: o.get('chatBufferSize'), 'aria-label': '채팅 입력 기록 개수' });
-    bs.onchange = () => o.set('chatBufferSize', Math.max(1, Math.min(100, Number(bs.value) || 16)));
-    return h('div.page',
-      chk('관전 허용', 'observer', 'IDC_OBSERVER'),
-      h('fieldset', h('legend', '채팅 메시지 대기 시간'), slider('chatDSBTimeOut', 0, 10, '짧게', '길게', 'IDC_CHATDSBTIMEOUT')),
-      h('label.ctl', '채팅 입력 기록 개수 ', bs),
-      h('p.note', '포트 번호와 바인드할 서버 주소는 서버 쪽 설정이라 웹에서는 표시하지 않습니다.'),
-      withHelp(h('button.btn', { type: 'button', onclick: () => openDetailScore(app) }, '전적 보기...'), 'IDC_DETAILSCORE'));
-  };
+  const commPage = () => h('div.page',
+    chk('방을 만들 때 관전 허용', 'observer', 'IDC_OBSERVER'),
+    withHelp(h('button.btn', { type: 'button', onclick: () => openDetailScore(app) }, '전적 보기...'), 'IDC_DETAILSCORE'));
 
   const pages = [['일반', general], ['카드', card], ['배경', background], ['음영 상자', dsb], ['진행 속도', speed], ['게임 규칙', rulePage], ['인공지능', aiPage], ['통신', commPage], ['보스키', bossPage]];
   const tabs = h('div.tabs', { role: 'tablist' }); const panel = h('div.tabpanel', { role: 'tabpanel' });

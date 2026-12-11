@@ -30,7 +30,7 @@ export class App {
 
   /** 'ws'(서버) / 'local'(브라우저 안 WASM) 전송으로 바꾼다. 이미 같은 종류면 그대로 둔다. */
   async useTransport(kind) {
-    if (this.net.transport?.kind === (kind === 'local' ? 'local' : 'ws') && this.net.status === 'open') return;
+    if (this.net.transport?.kind === (kind === 'local' ? 'local' : 'ws') && this.net.status !== 'closed') return;   // 이미 (재)접속 중
     this.net.disconnect();
     this.transportFactory = kind === 'local' ? () => new LocalTransport() : () => new WsTransport();
   }
@@ -42,7 +42,39 @@ export class App {
     this.#wireBossKey();
     // 첫 사용자 제스처에서 오디오 잠금 해제
     addEventListener('pointerdown', () => this.sound.unlock(), { once: true });
+    const q = new URLSearchParams(globalThis.location?.search ?? '');
+    this.invite = Number.parseInt(q.get('room') ?? '', 10) || null;      // 초대 링크 ?room=번호
     this.go('start');
+    this.#resume();
+  }
+
+  /** 이 서버에 남은 세션(새로고침 전 접속)이 있으면 자동으로 다시 붙는다. 방/게임 중이었다면 room.state 가 그 화면으로 옮긴다. */
+  async #resume() {
+    const name = (this.options.get('playerName') ?? '').trim();
+    const probe = this.transportFactory();
+    if (!name || probe.kind !== 'ws' || !this.net.hasSavedSession(probe)) return;
+    try { await this.ensureConnected(name); } catch { /* 시작 화면에 그대로 남는다 */ }
+  }
+
+  /** 초대 링크로 입장을 끝냈으면 주소창에서 ?room= 을 지운다 (새로고침 시 다시 입장 시도하지 않게) */
+  clearInvite() {
+    this.invite = null;
+    try { const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(null, '', u); } catch { /* */ }
+  }
+  /** 방에서 나간다. 혼자 하던 방이면 시작 화면, 여럿이 하던 방이면 방 목록으로. */
+  leaveRoom() {
+    const r = this.net.room;
+    const solo = this.net.transport?.kind === 'local' || !r || (r.seats ?? []).filter((s) => s.kind === 'human').length <= 1;
+    try { this.net.send('room.leave', {}); } catch { /* 이미 끊김 */ }
+    this.net.room = null; this.lobbyChat = [];
+    this.go(solo ? 'start' : 'rooms');
+  }
+  /** 현재 방의 초대 링크 */
+  inviteUrl(roomId) {
+    const u = new URL(location.href); const keep = ['ws', 'transport'].map((k) => [k, u.searchParams.get(k)]);   // 다른 서버 주소 지정은 유지
+    u.search = ''; u.hash = '';
+    for (const [k, v] of keep) if (v) u.searchParams.set(k, v);
+    u.searchParams.set('room', String(roomId)); return u.href;
   }
 
   // ---- 테마: 옵션 -> CSS 변수 ----
@@ -71,10 +103,11 @@ export class App {
   /** 닉네임으로 접속 (이미 접속돼 있으면 즉시 resolve). */
   async ensureConnected(nick) {
     if (this.net.status === 'open' && this.net.me) return this.net.me;
+    if (this.connecting && this.net.status !== 'closed') return this.connecting;   // 자동 복귀 중에 버튼을 눌러도 접속은 하나만
     const name = (nick ?? this.options.get('playerName')).trim() || `아무개${Math.floor(Math.random() * 900 + 100)}`;
     this.options.set('playerName', name);
-    await this.net.connect(name);
-    return this.net.me;
+    this.connecting = this.net.connect(name).then(() => this.net.me).finally(() => { this.connecting = null; });
+    return this.connecting;
   }
 
   #wireNet() {
@@ -84,7 +117,11 @@ export class App {
       const want = m.state === 'playing' ? 'game' : 'lobby';
       if (this.screenName !== want) this.go(want);
     });
-    net.on('room.closed', (m) => { toast(m.reason ? `방이 닫혔습니다: ${m.reason}` : '방이 닫혔습니다', 4000); this.go(this.screenName === 'start' ? 'start' : 'rooms'); });
+    const why = { KICKED: '방장이 당신을 내보냈습니다', EMPTY: '방에 사람이 없어 닫혔습니다', HOST_CRASHED: '게임 서버 오류로 방이 닫혔습니다', SERVER_SHUTDOWN: '서버가 종료되었습니다' };
+    net.on('room.closed', (m) => {
+      if (m.reason !== 'LEFT') toast(why[m.reason] ?? (m.reason ? `방이 닫혔습니다: ${m.reason}` : '방이 닫혔습니다'), 4000);
+      if (this.screenName === 'lobby' || this.screenName === 'game') this.go(this.net.transport?.kind === 'local' ? 'start' : 'rooms');
+    });
     const route = (m) => { if (this.gameSink) this.gameSink(m); else this.gameBuf.push(m); };
     net.on('g', route); net.on('game.sync', route);
     net.on('closed', (info) => { if (info?.willRetry === false) alertBox(info.reason || '연결이 종료되었습니다'); });

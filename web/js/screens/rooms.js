@@ -8,7 +8,7 @@ import { decodeRule } from '../rule/codec.js';
 
 /** 서버 에러코드 -> 원본 DConnect 문구 */
 export function joinErrorText(e) {
-  const map = { ROOM_FULL: '이미 인원이 다 찼습니다', NAME_TAKEN: '같은 이름이 존재합니다', DUPLICATE_NICK: '같은 이름이 존재합니다', ACCESS_DENIED: '접근이 거부되었습니다', BAD_PASSWORD: '접근이 거부되었습니다 (비밀번호)', SPECTATE_DENIED: '관전자를 허용하지 않습니다', NO_SPECTATORS: '관전자를 허용하지 않습니다', ROOM_NOT_FOUND: '방을 찾을 수 없습니다', KICKED: '게임에서 추방당했습니다 !!' };
+  const map = { NO_ROOM: '방이 이미 닫혔습니다', ALREADY_IN_ROOM: '이미 다른 방에 들어가 있습니다', ROOM_FULL: '이미 인원이 다 찼습니다', NAME_TAKEN: '같은 이름이 존재합니다', DUPLICATE_NICK: '같은 이름이 존재합니다', ACCESS_DENIED: '접근이 거부되었습니다', BAD_PASSWORD: '접근이 거부되었습니다 (비밀번호)', SPECTATE_DENIED: '관전자를 허용하지 않습니다', NO_SPECTATORS: '관전자를 허용하지 않습니다', ROOM_NOT_FOUND: '방을 찾을 수 없습니다', KICKED: '게임에서 추방당했습니다 !!' };
   return map[e?.code] ?? e?.msg ?? e?.message ?? '유저가 불량합니다';
 }
 
@@ -26,7 +26,7 @@ export function openCreateRoomDialog(app) {
   const spec = h('input', { type: 'checkbox', checked: o.get('observer') });
   const ch = createRuleChooser(app, { value: o.get('lastRule'), onChange: (s) => o.set('lastRule', s) });
   return openDialog({
-    title: '방 만들기 (딜러가 되어 다른 사용자의 접속을 기다립니다)', width: 480,
+    title: '방 만들기', width: 480,
     body: h('div.form', h('label.ctl', '방 이름 ', name), h('label.ctl', '비밀번호(선택) ', pw), h('label.ctl', '입력 제한시간(초, 0=무제한) ', timeout),
       h('label.ctl', spec, ' 관전 허용'), h('h4', '규칙'), ch.el),
     buttons: [{ label: '취소', value: false }, { label: '만들기', primary: true, onClick: async (d) => {
@@ -49,27 +49,29 @@ export async function joinRoom(app, r, spectate) {
 
 export default function mount(root, app) {
   const body = h('tbody');
-  const note = h('p.note', '');
-  const spectateOnly = h('input', { type: 'checkbox' });
+  const canSit = (r) => r.state !== 'playing' && (r.players < r.maxPlayers || (r.ais ?? 0) > 0);
+  const who = (r) => (r.humans !== undefined ? `사람 ${r.humans}${r.ais ? ` · 컴퓨터 ${r.ais}` : ''} / ${r.maxPlayers}` : `${r.players}/${r.maxPlayers}`);
   const draw = () => {
     const rooms = app.net.rooms ?? [];
     body.replaceChildren(...(rooms.length ? rooms.map((r) => h('tr',
-      h('td', r.name, r.hasPassword ? h('span', { title: '비밀번호 있음' }, ' [잠김]') : null),
-      h('td', r.hostNick), h('td', `${r.players}/${r.maxPlayers}`), h('td', String(r.spectators ?? 0)), h('td.rule', roomRuleText(r)),
+      h('td', r.name, r.hasPassword ? h('span', { title: '비밀번호 있음' }, ' 🔒') : null),
+      h('td', r.hostNick), h('td', who(r)), h('td.rule', roomRuleText(r)),
       h('td', r.state === 'playing' ? '게임 중' : '대기 중'),
-      h('td.act', h('button.btn', { type: 'button', onclick: () => joinRoom(app, r, spectateOnly.checked || r.players >= r.maxPlayers || r.state === 'playing') }, spectateOnly.checked || r.players >= r.maxPlayers ? '관전' : '입장'),
-        r.state === 'playing' || r.players >= r.maxPlayers ? null : h('button.btn', { type: 'button', onclick: () => joinRoom(app, r, true) }, '관전'))))
-      : [h('tr', h('td', { colSpan: 7 }, '열려 있는 방이 없습니다. 방을 만들어 보세요.'))]));
+      h('td.act',
+        canSit(r) ? h('button.btn.primary', { type: 'button', onclick: () => joinRoom(app, r, false) }, '입장') : null,
+        h('button.btn', { type: 'button', onclick: () => joinRoom(app, r, true) }, '관전'))))
+      : [h('tr', h('td', { colSpan: 6 }, '열려 있는 방이 없습니다. 방을 만들고 초대 링크를 친구에게 보내 보세요.'))]));
   };
-  const refresh = async () => { try { await app.net.request('rooms.list'); } catch { /* 서버가 push 만 지원 */ } draw(); };
+  const refresh = async () => { try { await app.net.request('rooms.list'); } catch { /* push 로도 온다 */ } draw(); };
   const offR = app.net.on('rooms', draw);
   const bar = createMenuBar(app, { inRoom: false });
   root.append(h('div.screen.rooms', bar, h('main.rooms-main',
     h('div.rooms-head', h('h2', `방 목록 - ${app.net.me?.nick ?? ''}`), h('div.btns',
-      h('label.ctl', spectateOnly, ' 관전자로 접속'),
-      h('button.btn', { type: 'button', onclick: refresh }, '새로고침'), h('button.btn.primary', { type: 'button', onclick: () => openCreateRoomDialog(app) }, '방 만들기'),
-      h('button.btn', { type: 'button', onclick: () => { app.net.disconnect(); app.go('start'); } }, '이전 메뉴로'))),
-    h('div.table-wrap', h('table.rooms', h('thead', h('tr', ['방 이름', '방장', '인원', '관전', '규칙', '상태', ''].map((c) => h('th', c)))), body)), note)));
-  draw();
+      h('button.btn.primary', { type: 'button', onclick: () => openCreateRoomDialog(app) }, '방 만들기'),
+      h('button.btn', { type: 'button', onclick: refresh }, '새로고침'),
+      h('button.btn', { type: 'button', onclick: () => app.go('start') }, '처음으로'))),
+    h('div.table-wrap', h('table.rooms', h('thead', h('tr', ['방 이름', '방장', '인원', '규칙', '상태', ''].map((c) => h('th', c)))), body)),
+    h('p.note', '방 목록은 자동으로 갱신됩니다. 컴퓨터가 앉은 자리에도 들어갈 수 있습니다(컴퓨터가 자리를 비켜 줍니다).'))));
+  draw(); refresh();
   return { destroy() { offR(); bar.destroy(); } };
 }

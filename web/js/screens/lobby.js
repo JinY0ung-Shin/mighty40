@@ -1,4 +1,4 @@
-// 로비 (DConnect 의 대기실): 좌석·AI·룰·채팅·관전자·강퇴·위임·시작
+// 로비 (DConnect 의 대기실): 좌석·AI·룰·관전자·강퇴·위임·초대 링크·시작
 import { h } from '../util/dom.js';
 import { openDialog, alertBox, confirmBox, promptBox, toast } from '../ui/modal.js';
 import { createMenuBar } from '../ui/menubar.js';
@@ -22,7 +22,7 @@ export function diffRoomMessages(prev, next) {
 
 export default function mount(root, app) {
   const net = app.net;
-  const log = h('div.chat-log', { role: 'log', 'aria-live': 'polite' });
+  const log = h('div.lobby-log', { role: 'log', 'aria-live': 'polite' });
   const seatsEl = h('div.seats'), specEl = h('div.specs'), ruleBox = h('div.rule-box'), actions = h('div.lobby-actions');
   const title = h('h2.room-title');
   let st = null, chooser = null, ais = [];
@@ -46,8 +46,9 @@ export default function mount(root, app) {
     if (s.kind === 'empty') {
       if (isHost()) acts.push(btn('컴퓨터', async () => { if (!ais.length) ais = await loadAiList(app); const names = app.options.get('aiNames'); await req('room.seat', { seat: s.seat, kind: 'ai', name: names[(s.seat - 1) % 6] || `컴퓨터${s.seat}`, aiName: ais[0]?.name, aiSetting: app.options.get('aiSettings')[(s.seat - 1) % 6] || undefined }); }));
       if (st.you?.seat == null || st.you.spectator) acts.push(btn('앉기', () => req('room.sit', { seat: s.seat }), '.primary'));
-    } else if (s.kind === 'ai' && isHost()) {
-      acts.push(btn('정보/설정', async () => { if (!ais.length) ais = await loadAiList(app); const ai = ais.find((a) => a.name === s.aiName) ?? ais[0]; const r = await openAiInfo(app, ai, { setting: s.aiSetting }); if (r !== null) await req('room.seat', { seat: s.seat, kind: 'ai', aiName: s.aiName, aiSetting: r }); }),
+    } else if (s.kind === 'ai') {
+      if (st.you?.seat == null || st.you.spectator || st.you.seat !== s.seat) acts.push(btn('여기 앉기', () => req('room.sit', { seat: s.seat }), '.primary'));
+      if (isHost()) acts.push(btn('정보/설정', async () => { if (!ais.length) ais = await loadAiList(app); const ai = ais.find((a) => a.name === s.aiName) ?? ais[0]; const r = await openAiInfo(app, ai, { setting: s.aiSetting }); if (r !== null) await req('room.seat', { seat: s.seat, kind: 'ai', name: s.nick, aiName: s.aiName, aiSetting: r }); }),
         btn('이름 변경', async () => { const n = await promptBox('컴퓨터 이름', { value: s.nick ?? '', maxLength: 16 }); if (n) await req('room.seat', { seat: s.seat, kind: 'ai', name: n, aiName: s.aiName, aiSetting: s.aiSetting }); }),
         btn('비우기', () => req('room.seat', { seat: s.seat, kind: 'empty' })));
     } else if (s.kind === 'human') {
@@ -79,9 +80,10 @@ export default function mount(root, app) {
     else chooser.set(st.rule);
     const full = st.seats.every((s) => s.kind !== 'empty');
     actions.replaceChildren(
-      isHost() ? h('button.btn.primary', { type: 'button', title: full ? '게임을 시작합니다' : '모든 좌석이 차 있어야 시작할 수 있습니다', onclick: () => { if (!full) { alertBox('모든 좌석이 차 있어야 시작할 수 있습니다 (빈 자리를 컴퓨터로 채우거나 사람을 기다리세요)'); return; } req('room.start', {}); } }, '시작') : h('span.note', '방장이 시작하기를 기다리는 중...'),
+      isHost() ? h('button.btn.primary', { type: 'button', title: full ? '게임을 시작합니다' : '빈 자리를 컴퓨터로 채우고 시작합니다', onclick: startGame }, full ? '시작' : '시작 (빈자리는 컴퓨터)') : h('span.note', '방장이 시작하기를 기다리는 중...'),
       isHost() ? h('button.btn', { type: 'button', onclick: settingsDialog }, '방 설정...') : null,
-      h('button.btn', { type: 'button', onclick: leave }, '퇴장'));
+      h('button.btn', { type: 'button', onclick: copyInvite, title: '이 방으로 바로 들어오는 주소를 복사합니다' }, '초대 링크 복사'),
+      h('button.btn', { type: 'button', onclick: leave }, '나가기'));
   }
 
   async function settingsDialog() {
@@ -94,20 +96,22 @@ export default function mount(root, app) {
       buttons: [{ label: '취소', value: false }, { label: '확인', primary: true, onClick: async (dd) => { const p = { name: name.value.trim() || st.name, turnTimeout: Number(to.value) || 0, startMoney: Math.min(1000, Math.max(1, Math.round(Number(money.value)) || 100)), allowSpectators: sp.checked, allowHint: hint.checked }; if (pw.value) p.password = pw.value; await req('room.settings', p); dd.close(true); return false; } }] });
     return d.done;
   }
-  async function leave() { net.send('room.leave', {}); app.lobbyChat = []; net.room = null; app.go('start'); }
+  function leave() { app.leaveRoom(); }
+  async function startGame() {
+    const empty = st.seats.filter((s) => s.kind === 'empty').length;
+    if (empty && !(await confirmBox(`빈 자리 ${empty}개를 컴퓨터로 채우고 시작할까요?`, '시작', { ok: '시작' }))) return;
+    await req('room.start', { fillAi: empty > 0 });
+  }
+  async function copyInvite() {
+    const url = app.inviteUrl(st.roomId);
+    try { await navigator.clipboard.writeText(url); toast('초대 링크를 복사했습니다. 친구에게 보내 주세요.', 3000); }
+    catch { await promptBox('아래 주소를 복사해서 친구에게 보내 주세요', { title: '초대 링크', value: url, maxLength: 300, ok: '닫기' }); }
+  }
 
-  // ---- 채팅 ----
-  const input = h('input', { type: 'text', maxLength: 200, placeholder: '채팅 (Enter)', 'aria-label': '채팅 입력' });
-  const hist = []; let hi = 0;
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { const t = input.value.trim(); if (!t) return; net.chat(t); hist.push(t); if (hist.length > app.options.get('chatBufferSize')) hist.shift(); hi = hist.length; input.value = ''; }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) input.value = hist[--hi]; input.select(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); input.value = hi < hist.length - 1 ? hist[++hi] : ''; if (hi >= hist.length - 1) hi = hist.length; }
-  });
   const dupRe = /님이 (입장|퇴장|관전자로 입장)하였습니다/;
   const offChat = net.on('chat', (m) => {
     if (m.system || !m.from) { if (dupRe.test(m.text)) return; addLine(m.text, 'sys'); }
-    else addLine(`${m.from.nick} : ${m.text}`);
+
   });
   let prev = null;
   const offState = net.on('room.state', (m) => {
@@ -119,7 +123,7 @@ export default function mount(root, app) {
   const bar = createMenuBar(app, { inRoom: true, onHome: leave });
   root.append(h('div.screen.lobby', bar, h('main.lobby-main',
     h('section.lobby-left', title, seatsEl, specEl, ruleBox),
-    h('section.lobby-right', h('h4', '채팅'), log, h('div.chat-in', input), actions))));
+    h('section.lobby-right', h('h4', '알림'), log, actions))));
   if (net.room) { prev = null; st = net.room; render(); prev = net.room; }
   if (!net.ais) loadAiList(app).then((a) => { ais = a; }); else ais = net.ais;
   return { destroy() { offChat(); offState(); offClosed(); bar.destroy(); } };

@@ -12,8 +12,10 @@ const errs = [];
 p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 p.on('pageerror', e => errs.push('PAGEERR ' + e.message));
 await p.goto(URL, { waitUntil: 'networkidle' }); await p.waitForTimeout(2500);
-await p.getByText('나홀로 마이티').first().click({ force: true });
+await p.getByText('혼자 하기').first().click({ force: true });
 await p.getByRole('button', { name: '시작', exact: true }).waitFor({ timeout: 10000 });
+// OFFLINE=1 이면 내 브라우저(WASM), 아니면 서버에서
+await p.check(`input[name=solomode][value=${process.env.OFFLINE ? 'local' : 'online'}]`, { force: true });
 await p.getByRole('button', { name: '시작', exact: true }).click({ force: true });
 const seen = new Set(); let step = 0, last = Date.now(), done = false;
 while (Date.now() - last < 40000 && step < 1500) {

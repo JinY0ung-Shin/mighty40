@@ -103,27 +103,28 @@ bool 은 JSON boolean, int 는 number.
 | 방향 | 메시지 |
 |---|---|
 | C→S | `hello {nick, token?}` — 닉네임(1~16자, 중복 불가). `token` 이 있으면 재접속 시도 |
-| S→C | `welcome {uid, nick, token, serverTime, version, rooms:[RoomSummary…], presets:[{name, rule}…] }` |
+| S→C | `welcome {uid, nick, token, serverTime, version, rooms:[RoomSummary…], presets:[{name, rule}…], roomId:n\|null }` (roomId: 토큰으로 복귀한 세션이 들어가 있는 방) |
 | S→C | `rooms {rooms:[RoomSummary…]}` — 방 목록 변경 시 푸시 |
 | C→S | `ping {}` / S→C `pong {}` |
 
-`RoomSummary = {roomId, name, hostNick, players:n, maxPlayers, spectators:n, rule:"<rule string>", ruleSummary:"…", hasPassword, state:"lobby|playing"}`
+`RoomSummary = {roomId, name, hostNick, players:n, maxPlayers, humans:n, ais:n, spectators:n, rule:"<rule string>", ruleSummary:"…", hasPassword, state:"lobby|playing"}`
 
 재접속: 같은 `token` 으로 `hello` 하면 진행 중이던 방/좌석을 되찾고 `room.state` + `game.sync`(현재 snap)를 받습니다. 접속이 끊긴 사람의 차례는 방 설정의 `turnTimeout`(기본 30초)이 지나면 **그 좌석을 AI 가 대신 둡니다**(호스트 `autoplay`).
 
 ### 3.2 방(Room) — 원본 `DConnect`, `DStartUp`, `DRule`, `DAddRule`
 | C→S | 설명 |
 |---|---|
-| `room.create {name, rule:"<rule string>", password?, turnTimeout?:30, allowSpectators?:true}` | 방 생성, 생성자는 방장 + 0번 좌석 |
+| `room.create {name, rule:"<rule string>", password?, turnTimeout?:30, allowSpectators?:true, solo?:false}` | 방 생성, 생성자는 방장 + 0번 좌석. `solo` 방은 목록에 안 나오고 남이 들어올 수 없음(`NO_ROOM`) |
 | `room.join {roomId, password?, spectate?:false}` | 입장. 빈 선수 좌석이 있으면 앉음, 없거나 `spectate` 이면 관전 |
 | `room.leave {}` | 퇴장 (진행 중이면 그 좌석은 AI 로 대체) |
 | `room.setRule {rule}` | (방장, 로비 상태) 룰 변경 → 좌석 수 자동 조정 |
-| `room.seat {seat, kind:"empty"\|"ai", aiName?, aiSetting?}` | (방장) 좌석을 비우거나 AI 로 채움 |
-| `room.sit {seat}` / `room.stand {}` | 사람이 빈 좌석에 앉기/일어나(관전) |
+| `room.seat {seat, kind:"empty"\|"ai", name?, aiName?, aiSetting?}` | (방장) 좌석을 비우거나 AI 로 채움 (`name`: 표시 이름, 기본 `AI n`) |
+| `room.sit {seat}` / `room.stand {}` | 사람이 빈 좌석이나 AI 좌석에 앉기/일어나(관전). 로비에서 `room.join` 하면 빈 좌석, 없으면 첫 AI 좌석을 차지 |
 | `room.kick {uid}` | (방장) 강퇴 |
 | `room.transfer {uid}` | (방장) 방장 위임 (방장이 나가면 자동 위임) |
 | `room.settings {name?, password?, turnTimeout?, allowSpectators?, startMoney?}` | (방장) |
-| `room.start {}` | (방장) 모든 좌석이 차 있으면 시작(빈 좌석이 있으면 error `SEATS_NOT_FULL`) |
+| `room.start {fillAi?:false}` | (방장) 모든 좌석이 차 있으면 시작(빈 좌석이 있으면 error `SEATS_NOT_FULL`; `fillAi` 면 빈 좌석을 AI 로 채우고 시작) |
+| `bye {}` | 세션 종료(방에 있으면 퇴장 처리, 토큰 무효). 이름을 바꿔 다시 접속할 때 |
 | `room.chat {text}` | 로비/게임 중 채팅 (≤200자) |
 
 | S→C | 설명 |
@@ -311,3 +312,4 @@ AI 목록과 설정 스키마는 `welcome` 이후 `ai.list {}` → `ai.list {ais
   9. 정적 명령 응답은 `{"re":id,"ok":true,…}`(`ev` 필드 없음). `snapshot` 응답 `{"ev":"snapshot","seq","snap","pending":[ask 이벤트 전체(봉투 포함)]}`.
   10. 딜 미스(모두 패스)는 `end` 이벤트 없이 곧바로 새 판(`init`)이 시작됨(원본 동일). 게임이 끝나면 호스트가 `terminate` → `stopped` 를 내보내고 종료.
 - 2026-12-11 (server): 실제 호스트 반영 — `startMoney` 기본 100. 호스트 `reject` 는 게이트웨이가 해당 클라이언트에게 `error {code:"ACT_REJECTED", kind, reason}` 로 전달(ask 는 계속 대기). 관전자는 호스트에 알리지 않고(`join_spectator` 미사용) 게이트웨이가 마스킹해 전달. env `MIGHTY_PACE`(JSON)로 호스트 `start.pace` 지정 가능. `snapshot` 응답의 `seq` 사용. 통합 테스트: `server/test/real_host.test.js`.
+- 2026-12-11 (web multi): 웹 멀티플레이 편의 — `welcome.roomId`, `RoomSummary.humans/ais`, `room.create.solo`, `room.seat.name`, `room.start.fillAi`, `bye`. 로비 입장 시 AI 좌석 양보, `room.sit` 으로 AI 좌석에 앉기 허용. 클라이언트는 세션 토큰을 탭별(sessionStorage)로 보관한다.

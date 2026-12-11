@@ -19,8 +19,7 @@ export function createMenuBar(app, { inRoom = false, onHome, onExit } = {}) {
     menu('게임(G)', [
       item('점수판 보기(V)', () => app.openScoreboard(), { title: '점수판을 보이거나 감춥니다' }),
       item('옵션(O)...', () => app.openOptions(), { title: '게임의 옵션을 설정합니다' }),
-      item('초기 메뉴로(I)', () => onHome?.(), { disabled: !inRoom, title: '현재 진행중인 게임을 종료하고 초기메뉴로 돌아갑니다' }),
-      item('종료(X)', () => (onExit ? onExit() : app.net.disconnect()), { title: '연결을 끊습니다 (브라우저 탭은 직접 닫으세요)' })]),
+      item('방 나가기(I)', () => onHome?.(), { disabled: !inRoom, title: '방에서 나갑니다 (게임 중이면 내 자리는 컴퓨터가 대신 둡니다)' })]),
     menu('도움말(H)', [item('도움말(H)...  F1', () => app.openHelp()), item('Mighty 정보(A)...', () => app.openAbout())]),
     h('button.mb.boss', { type: 'button', title: "보스키 (Pause)", onclick: () => app.toggleBoss() }, '보스키'));
   const onDoc = () => close();

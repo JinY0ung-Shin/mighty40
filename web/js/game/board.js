@@ -80,6 +80,7 @@ export class GameBoard {
   // ===== 동기화 (재접속) =====
   #sync(msg) {
     this.queue.clear(); this.inputs.hide(); this.dsb.clearAll(); this.report = null; this.ui.panelEl.replaceChildren();
+    this.pendingContinue = false; this.earlyContinue = null;
     this.snap = msg.snap; this.gameNum = msg.snap.gameNum;
     this.disp = { trick: (msg.snap.current ?? []).map((c) => ({ player: c.player, card: c.card })), scores: null };
     this.turnId = msg.snap.phase === 'turn' ? msg.snap.currentPlayer : -1; this.thinking = -1; this.lastTrick = msg.snap.lastTrick ?? null;
@@ -215,6 +216,7 @@ export class GameBoard {
       case 'init': {                                                    // OnInit
         this.gameNum = d.gameNum ?? this.gameNum;
         this.inputs.hide(); this.dsb.clearAll(); this.report?.remove(); this.report = null; this.dealMiss.clear(); this.privNew.clear();
+        this.pendingContinue = false; this.earlyContinue = null;
         this.disp = { trick: [], scores: null }; this.turnId = -1; this.thinking = -1; this.selection = null; this.playable = null; this.ui.panelEl.replaceChildren();
         ib({ kiruda: 0, min: 0, friend: '', text: '', progress: 0, goalStr: '' });
         sound('cardset');
@@ -455,7 +457,14 @@ export class GameBoard {
   }
   #onAsk(d) {
     if (d.kind !== 'continue') this.lastAsk = d;
-    if (d.kind === 'continue') { this.pendingContinue = true; this.reportApi?.setCan?.(true); return; }
+    if (d.kind === 'continue') {
+      // 질문이 오기 전에 정산 창에서 이미 답했으면 그 답을 바로 보낸다
+      if (this.earlyContinue != null) { const cont = this.earlyContinue; this.earlyContinue = null; this.#sendAct({ kind: 'continue', cont }); return; }
+      this.pendingContinue = true;
+      if (this.report) this.reportApi?.setCan?.(true);
+      else if (this.snap && !this.isSpectator) this.#showReport(this.lastReportData ?? {}, this.snap);   // 재접속(game.sync) 등으로 정산 창이 없으면 다시 띄운다
+      return;
+    }
     if (!this.snap) return;
     this.thinking = -1;
     if (d.kind === 'elected') this.dsb.setElection(null);
@@ -482,12 +491,15 @@ export class GameBoard {
   // ===== 정산 =====
   #showReport(report, s) {
     const isSpectator = this.isSpectator;
-    this.reportApi = null;
+    this.reportApi = null; this.earlyContinue = null; this.lastReportData = report;
     const mount = (canContinue) => {
       this.report?.remove();
       const el = buildReport({
         report, snap: s, myId: this.myId, options: this.opt, canContinue, sound: (n, st) => this.app.sound.play(n, st),
-        onAnswer: (cont) => { this.#sendAct({ kind: 'continue', cont }); this.report?.remove(); this.report = null; },
+        onAnswer: (cont) => {
+          if (this.pendingContinue) { this.pendingContinue = false; this.#sendAct({ kind: 'continue', cont }); } else this.earlyContinue = cont;
+          this.report?.remove(); this.report = null;
+        },
         onClose: () => { this.report?.remove(); this.report = null; },
       });
       this.report = el; this.ui.panelEl.append(el);

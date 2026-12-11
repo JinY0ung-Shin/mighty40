@@ -49,7 +49,7 @@ export default function mount(root, app) {
 
   const leave = async () => {
     if (!(await confirmBox('게임을 나가시겠습니까?'))) return;
-    net.send('room.leave', {}); net.room = null; app.go('start');
+    app.leaveRoom();
   };
   const bar = createMenuBar(app, { inRoom: true, onHome: leave });
   const screen = h('div.screen.game', bar, boardEl, infobar);

@@ -23,7 +23,6 @@
 .seat .no { width: 1.6em; text-align: center; color: var(--dsb-strong2); } .seat-info { flex: 1 1 160px; } .seat-acts { display: flex; gap: .3em; flex-wrap: wrap; }
 .badge { background: rgba(255,255,255,.2); border-radius: 3px; padding: 0 .4em; margin-right: .4em; font-size: .8em; } .rec { font-size: .8em; color: var(--dsb-gray); } .warn { color: #f88; } .you { color: var(--dsb-strong1); }
 .rule-box { background: #f0f0f0; color: #111; border-radius: 4px; padding: .5em; } .rule-box h4 { margin: 0 0 .3em; }
-.chat-log { flex: 1; min-height: 160px; overflow: auto; background: rgba(0,0,0,.3); padding: .4em; border-radius: 4px; } .chat-log .line.sys { color: var(--dsb-strong2); }
-.chat-in input { width: 100%; padding: .4em; font-size: 1em; }
+.lobby-log { flex: 1; min-height: 160px; overflow: auto; background: rgba(0,0,0,.3); padding: .4em; border-radius: 4px; } .lobby-log .line.sys { color: var(--dsb-strong2); }
 .lobby-actions { display: flex; gap: .5em; flex-wrap: wrap; align-items: center; }
 @media (max-width: 760px) { .lobby-main { grid-template-columns: 1fr; } .start-panel { padding: .8em; } }

@@ -2,14 +2,14 @@
 import { HostProcess } from './host.js';
 import { maskSnap, maskData } from './mask.js';
 import { emptyRecord } from './store.js';
-import { GwError, passEq } from './util.js';
+import { GwError, passEq, cleanText } from './util.js';
 
 const SPEC_PID_BASE = 7;
 const MAX_SPECTATORS = 30;
 const SNAPSHOT_TIMEOUT_MS = 3000;
 
 export class Room {
-  constructor(gw, id, { name, ruleStr, ruleObj, summary, hostUser, password, turnTimeout, allowSpectators }) {
+  constructor(gw, id, { name, ruleStr, ruleObj, summary, hostUser, password, turnTimeout, allowSpectators, solo = false }) {
     this.gw = gw;
     this.id = id;
     this.ruleStr = ruleStr;
@@ -17,7 +17,7 @@ export class Room {
     this.ruleSummary = summary || '';
     this.settings = {
       name, password: password || '', turnTimeout, allowSpectators,
-      startMoney: 100, allowHint: true, spectatorSeesAll: false,
+      startMoney: 100, allowHint: true, spectatorSeesAll: false, solo,
     };
     this.hostUid = hostUser.uid;
     this.state = 'lobby';
@@ -65,6 +65,7 @@ export class Room {
       roomId: this.id, name: this.settings.name,
       hostNick: this.members.get(this.hostUid)?.nick ?? '',
       players: this.occupied(), maxPlayers: this.n,
+      humans: this.seats.filter((s) => s.kind === 'human').length, ais: this.seats.filter((s) => s.kind === 'ai').length,
       spectators: [...this.members.values()].filter((u) => this.seatOf(u) < 0).length,
       rule: this.ruleStr, ruleSummary: this.ruleSummary,
       hasPassword: !!this.settings.password, state: this.state,
@@ -135,11 +136,15 @@ export class Room {
   join(user, { password, spectate }) {
     if (this.closed) throw new GwError('NO_ROOM', '방이 없습니다');
     if (this.kicked.has(user.uid)) throw new GwError('KICKED', '강퇴된 방입니다');
+    if (this.settings.solo && user.uid !== this.hostUid) throw new GwError('NO_ROOM', '혼자 하는 방에는 들어갈 수 없습니다');
     if (this.settings.password && !(typeof password === 'string' && passEq(password, this.settings.password))) {
       throw new GwError('BAD_PASSWORD', '비밀번호가 틀렸습니다');
     }
     let seat = -1;
-    if (!spectate && this.state === 'lobby') seat = this.seats.findIndex((s) => s.kind === 'empty');
+    if (!spectate && this.state === 'lobby') {
+      seat = this.seats.findIndex((s) => s.kind === 'empty');
+      if (seat < 0) seat = this.seats.findIndex((s) => s.kind === 'ai');   // 컴퓨터 자리는 사람에게 양보
+    }
     if (seat < 0) {
       if (!this.settings.allowSpectators && this.hostUid !== user.uid) throw new GwError('ROOM_FULL', '자리가 없고 관전이 허용되지 않습니다');
       if ([...this.members.values()].filter((u) => this.seatOf(u) < 0).length >= MAX_SPECTATORS) throw new GwError('ROOM_FULL', '관전자가 가득 찼습니다');
@@ -225,7 +230,7 @@ export class Room {
     this.broadcastState();
   }
 
-  seatSet(user, { seat, kind, aiName, aiSetting }) {
+  seatSet(user, { seat, kind, name: aiNick, aiName, aiSetting }) {
     this.requireHost(user); this.requireLobby();
     if (seat >= this.n) throw new GwError('BAD_ARG', '없는 좌석');
     const cur = this.seats[seat];
@@ -238,7 +243,8 @@ export class Room {
     else {
       const name = aiName ?? this.gw.defaultAi();
       if (!this.gw.hasAi(name)) throw new GwError('BAD_ARG', '알 수 없는 AI');
-      this.seats[seat] = { kind: 'ai', aiName: name, aiSetting: aiSetting || '', nick: `AI ${seat + 1}`, money: 0, record: emptyRecord() };
+      const nick = cleanText(aiNick ?? '').slice(0, 16) || `AI ${seat + 1}`;
+      this.seats[seat] = { kind: 'ai', aiName: name, aiSetting: aiSetting || '', nick, money: 0, record: emptyRecord() };
       this._refreshSeatStats(seat);
     }
     this.broadcastState();
@@ -247,7 +253,7 @@ export class Room {
   sit(user, seat) {
     this.requireLobby();
     if (seat >= this.n) throw new GwError('BAD_ARG', '없는 좌석');
-    if (this.seats[seat].kind !== 'empty') throw new GwError('SEAT_TAKEN', '빈 좌석이 아닙니다');
+    if (this.seats[seat].kind === 'human') throw new GwError('SEAT_TAKEN', '다른 사람이 앉아 있습니다');
     const old = this.seatOf(user);
     if (old >= 0) this.seats[old] = this._blankSeat();
     this._seatUser(seat, user);
@@ -307,8 +313,10 @@ export class Room {
   }
 
   // ---------- 게임 시작/종료 ----------
-  start(user) {
+  start(user, { fillAi = false } = {}) {
     this.requireHost(user); this.requireLobby();
+    if (!this.seats.some((s) => s.kind === 'human')) throw new GwError('NO_HUMAN', '사람이 한 명도 앉아 있지 않습니다');
+    if (fillAi) this.seats.forEach((s, i) => { if (s.kind === 'empty') { this.seats[i] = { kind: 'ai', aiName: this.gw.defaultAi(), aiSetting: '', nick: `AI ${i + 1}`, money: 0, record: emptyRecord() }; this._refreshSeatStats(i); } });
     if (this.seats.some((s) => s.kind === 'empty')) throw new GwError('SEATS_NOT_FULL', '빈 좌석이 있습니다');
     if (!this.seats.some((s) => s.kind === 'human')) throw new GwError('NO_HUMAN', '사람이 한 명도 앉아 있지 않습니다');
     let host;
