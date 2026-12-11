@@ -1,0 +1,11 @@
+import { chromium } from 'playwright-core';
+const exe = process.env.HOME + '/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell';
+const b = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-gpu', '--disable-software-rasterizer'] });
+const p = await b.newPage();
+p.on('console', m => console.log('console', m.type(), m.text().slice(0, 200))); p.on('pageerror', e => console.log('pageerr', e.message));
+await p.goto('http://localhost:8099/', { waitUntil: 'networkidle' }); await p.waitForTimeout(1500);
+await p.fill('input[placeholder="이름(별명)"]', '테스터'); await p.dispatchEvent('input[placeholder="이름(별명)"]', 'change');
+console.log(await p.evaluate(() => { const e = [...document.querySelectorAll('button')].find(x => /^다함께 마이티/.test(x.innerText.trim())); if (!e) return 'no button'; e.click(); return 'clicked ' + e.innerText; }));
+await p.waitForTimeout(3000);
+console.log((await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 300));
+await b.close();

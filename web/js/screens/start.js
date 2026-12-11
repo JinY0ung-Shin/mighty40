@@ -44,7 +44,8 @@ export default function mount(root, app) {
     main: [
       ['마이티 끝내기', () => { app.net.disconnect(); toast('연결을 끊었습니다. 브라우저 탭을 닫으면 종료됩니다.'); }],
       ['나홀로 마이티', () => soloDialog().catch(catchErr)],
-      ['다함께 마이티', () => setLevel('multi')],
+      ['다함께 마이티 (방 목록)', () => goRooms().catch(catchErr)],
+      ['다른 서버로 접속', () => connectDialog().catch(catchErr)],
       ['마이티는...', () => app.openAbout()],
     ],
     multi: [

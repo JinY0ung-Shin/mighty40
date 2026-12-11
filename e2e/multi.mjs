@@ -15,8 +15,7 @@ for (let i = 0; i < N; i++) {
   p.on('pageerror', e => errs.push(`[${i}] PAGEERR ${e.message}`));
   await p.goto(URL, { waitUntil: 'networkidle' }); await p.waitForTimeout(1500);
   await p.fill('input[placeholder="이름(별명)"]', `사람${i + 1}`); await p.dispatchEvent('input[placeholder="이름(별명)"]', 'change');
-  await clickBtn(p, /^다함께 마이티$/); await p.waitForTimeout(300);
-  await clickBtn(p, /^Mighty\.Net/); await p.waitForTimeout(1200);
+  await clickBtn(p, /^다함께 마이티/); await p.waitForTimeout(2000);
   pages.push(p);
 }
 lg('모두 방 목록 화면:', (await text(pages[0])).includes('방 만들기'));
