@@ -1,0 +1,86 @@
+{
+ "표준 5마": {
+  "hash": "91b8ef141aee18fb852d",
+  "ends": 4,
+  "events": 862,
+  "rc": 0
+ },
+ "표준 4마": {
+  "hash": "cc2086d0f8b1adfaff06",
+  "ends": 4,
+  "events": 696,
+  "rc": 0
+ },
+ "표준 3마": {
+  "hash": "67f79990fb7cbfa5d763",
+  "ends": 4,
+  "events": 568,
+  "rc": 0
+ },
+ "표준 6마": {
+  "hash": "981af33b86266a1b524b",
+  "ends": 4,
+  "events": 949,
+  "rc": 0
+ },
+ "표준 7마": {
+  "hash": "ae7c1f81e3fcc0bcfc17",
+  "ends": 4,
+  "events": 1031,
+  "rc": 0
+ },
+ "표준 2마": {
+  "hash": "38aab7cecbe389d9ecb8",
+  "ends": 4,
+  "events": 768,
+  "rc": 0
+ },
+ "관악 6마": {
+  "hash": "316ff84c87333e6d2fc1",
+  "ends": 4,
+  "events": 949,
+  "rc": 0
+ },
+ "신촌 5마": {
+  "hash": "f5e0bb58bc87c700e252",
+  "ends": 4,
+  "events": 854,
+  "rc": 0
+ },
+ "경기 5마": {
+  "hash": "e6475f5caf936a018823",
+  "ends": 4,
+  "events": 858,
+  "rc": 0
+ },
+ "부산 4마": {
+  "hash": "e4bfbec5bee17f15ebec",
+  "ends": 4,
+  "events": 702,
+  "rc": 0
+ },
+ "대구 5마": {
+  "hash": "a8c38781a3771d645045",
+  "ends": 4,
+  "events": 868,
+  "rc": 0
+ },
+ "대전 6마": {
+  "hash": "9e61559fd89b02be8374",
+  "ends": 4,
+  "events": 949,
+  "rc": 0
+ },
+ "광주 5마": {
+  "hash": "395e9353677745642088",
+  "ends": 4,
+  "events": 868,
+  "rc": 0
+ },
+ "제주 3마": {
+  "hash": "b50c8e77db36dfb5955f",
+  "ends": 4,
+  "events": 568,
+  "rc": 0
+ }
+}

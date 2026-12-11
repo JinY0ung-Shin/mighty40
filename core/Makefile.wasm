@@ -1,0 +1,37 @@
+# mighty_host WASM 빌드 (Emscripten, pthread).
+#   source ~/tools/emsdk/emsdk_env.sh && make -f Makefile.wasm
+# 결과: build/wasm/mighty_host.js + mighty_host.wasm  (Web Worker 안에서 사용; 브라우저는 SharedArrayBuffer 를 위해
+#       COOP: same-origin / COEP: require-corp 응답 헤더가 필요하다)
+EMCXX    ?= em++
+OUT       = build/wasm
+CORE_SRC  = Card Rule State MFSM MFSM_AISupp MFSM_Event MFSM_Server Msg PlayerDummy MaiBSW PlayerMai
+HOST_SRC  = main players snapshot
+CXXFLAGS  = -std=c++17 -O2 -pthread -fexceptions -w -Icompat -Isrc -Ihost -MMD -MP
+LDFLAGS   = -pthread -fexceptions -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=10 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB \
+            -sMODULARIZE=1 -sEXPORT_NAME=createMightyHost -sENVIRONMENT=web,worker,node \
+            -sEXPORTED_FUNCTIONS=_main,_host_command,_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,ccall \
+            -sEXIT_RUNTIME=0 -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=2MB
+
+OBJS = $(addprefix $(OUT)/,$(addsuffix .o,$(CORE_SRC))) $(OUT)/compat.o $(addprefix $(OUT)/h_,$(addsuffix .o,$(HOST_SRC)))
+
+all: $(OUT)/mighty_host.js
+$(OUT)/mighty_host.js: $(OBJS)
+	$(EMCXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^
+$(OUT)/%.o: src/%.cpp | $(OUT)
+	$(EMCXX) $(CXXFLAGS) -c $< -o $@
+$(OUT)/compat.o: compat/compat.cpp | $(OUT)
+	$(EMCXX) $(CXXFLAGS) -c $< -o $@
+$(OUT)/h_%.o: host/%.cpp host/hostlib.h | $(OUT)
+	$(EMCXX) $(CXXFLAGS) -c $< -o $@
+$(OUT):
+	mkdir -p $(OUT)
+clean:
+	rm -rf $(OUT)
+-include $(wildcard $(OUT)/*.d)
+.PHONY: all clean
+
+# 웹 클라이언트가 읽는 위치로 복사 (web/wasm/). 페이지가 <script> 로 mighty_host.js 를 직접 불러 쓴다.
+install-web: all
+	mkdir -p ../web/wasm
+	cp $(OUT)/mighty_host.js $(OUT)/mighty_host.wasm ../web/wasm/
+.PHONY: install-web

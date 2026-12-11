@@ -1,0 +1,44 @@
+/* 기본 레이아웃/테마. 색상은 옵션(app.applyTheme)이 CSS 변수로 주입한다. */
+:root {
+  --back-color: #008000;
+  --att-color: #ffffff;
+  --def-color: #00ffff;
+  --dsb-text: #ffffff;
+  --dsb-strong1: #00ffff;
+  --dsb-strong2: #ffff00;
+  --dsb-gray: #808080;
+  --dsb-bg: rgba(0, 0, 0, .55);
+  --card-w: 71px;
+  --card-h: 96px;
+  --ui-font: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Nanum Gothic", system-ui, sans-serif;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--back-color); color: #111; font: 14px/1.4 var(--ui-font); -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+#app { position: fixed; inset: 0; }
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+button, input, select, textarea { font: inherit; }
+button { touch-action: manipulation; }
+.btn { background: #e8e8e8; color: #111; border: 1px solid #666; border-radius: 3px; padding: .45em 1em; min-height: 36px; cursor: pointer; }
+.btn:hover:not(:disabled) { background: #f4f4f4; }
+.btn:active:not(:disabled) { background: #d4d4d4; }
+.btn.primary { background: #1d6fd1; border-color: #0e4a96; color: #fff; }
+.btn.danger { background: #b83232; border-color: #7e1b1b; color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #ffbf00; outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hidden { display: none !important; }
+
+/* 음영 상자(DSB): 원본의 반투명 어두운 상자 */
+.dsb { background: var(--dsb-bg); color: var(--dsb-text); border-radius: 6px; padding: .5em .8em; text-shadow: 1px 1px 0 #000; }
+.dsb.mode-opaque { background: #000; }
+.dsb.mode-dither { background-color: transparent; background-image: url(../assets/ui/dither.png); background-size: 8px 8px; image-rendering: pixelated; }
+.dsb.text-opaque { background: transparent; }
+.dsb.text-opaque > * { background: #000; box-decoration-break: clone; padding: 0 .2em; }
+.dsb .strong1 { color: var(--dsb-strong1); } .dsb .strong2 { color: var(--dsb-strong2); } .dsb .gray { color: var(--dsb-gray); }
+#toasts { position: fixed; left: 50%; bottom: calc(60px + var(--safe-b)); transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+.toast { background: rgba(0,0,0,.8); color: #fff; padding: .5em 1em; border-radius: 4px; max-width: 90vw; }
+.toast.error { background: rgba(160,20,20,.92); }
+#bosskey { position: fixed; inset: 0; z-index: 20000; background: #fff; color: #000; font: 12px Tahoma, sans-serif; display: none; }
+#bosskey.on { display: block; }

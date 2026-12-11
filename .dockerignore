@@ -1,0 +1,5 @@
+.git
+legacy
+core/build
+**/node_modules
+server/data

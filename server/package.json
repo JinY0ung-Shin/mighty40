@@ -1,0 +1,14 @@
+{
+  "name": "mighty40-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "마이티 4.0 웹 게이트웨이 (WebSocket <-> mighty_host stdio JSON-lines)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "ws": "^8.18.0" }
+}
